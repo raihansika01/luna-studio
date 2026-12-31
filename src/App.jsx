@@ -77,6 +77,23 @@ function safeRead(key, fallback) {
   }
 }
 
+// Select readable text based on the gift background.
+function getReadableTextColor(hex) {
+  const value = (hex || "").replace("#", "");
+
+  if (!/^[0-9a-fA-F]{6}$/.test(value)) {
+    return "#29241f";
+  }
+
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+
+  const brightness = 0.299 * r + 0.587 * g + 0.114 * b;
+
+  return brightness < 135 ? "#fffaf3" : "#29241f";
+}
+
 async function copyTextToClipboard(text) {
   try {
     if (navigator.clipboard && window.isSecureContext) {
@@ -120,6 +137,9 @@ function App() {
   const [revealed, setRevealed] = useState(false);
   const [notice, setNotice] = useState("");
   const [quizAnswer, setQuizAnswer] = useState("");
+  const [quizSubmitting, setQuizSubmitting] = useState(false);
+  const [quizSubmitted, setQuizSubmitted] = useState(false);
+  const [quizNotice, setQuizNotice] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
 
   // Account and authentication state
@@ -137,7 +157,12 @@ function App() {
   const [giftsLoading, setGiftsLoading] = useState(false);
   const [dashboardNotice, setDashboardNotice] = useState("");
 
-  // NEW: remembers which existing gift is currently being edited.
+  // Quiz response dashboard state
+  const [giftResponses, setGiftResponses] = useState({});
+  const [openResponseGiftId, setOpenResponseGiftId] = useState(null);
+  const [responsesLoading, setResponsesLoading] = useState(false);
+
+  // Remembers which existing gift is currently being edited.
   const [editingGiftId, setEditingGiftId] = useState(null);
 
   // Restore the current Supabase session and listen for auth changes.
@@ -286,7 +311,6 @@ function App() {
   }
 
   function chooseTemplate(item) {
-    // Choosing a new template starts a new gift, not an edit.
     setEditingGiftId(null);
 
     setGift((current) => ({
@@ -338,6 +362,86 @@ function App() {
     setActiveTab("Discover");
     setNotice("Draft loaded.");
     document.getElementById("create")?.scrollIntoView({ behavior: "smooth" });
+  }
+
+  // Submit a recipient's quiz answer.
+  async function submitQuizAnswer() {
+    const giftId = readSharedGiftId();
+    const answer = quizAnswer.trim();
+
+    if (!giftId) {
+      setQuizNotice("This gift link is invalid.");
+      return;
+    }
+
+    if (!answer) {
+      setQuizNotice("Please write your answer first.");
+      return;
+    }
+
+    if (answer.length > 2000) {
+      setQuizNotice("Your answer is too long.");
+      return;
+    }
+
+    setQuizSubmitting(true);
+    setQuizNotice("");
+
+    try {
+      const { error } = await supabase
+        .from("gift_responses")
+        .insert({
+          gift_id: giftId,
+          answer,
+        });
+
+      if (error) {
+        console.error("Quiz submission error:", error);
+        setQuizNotice("Couldn't send your answer. Please try again.");
+      } else {
+        setQuizSubmitted(true);
+        setQuizNotice("Your answer has been sent. ♡");
+      }
+    } catch (error) {
+      console.error("Quiz submission error:", error);
+      setQuizNotice("Something went wrong. Please try again.");
+    } finally {
+      setQuizSubmitting(false);
+    }
+  }
+
+  // Load answers belonging to a particular gift.
+  async function loadGiftResponses(giftId) {
+    setResponsesLoading(true);
+
+    const { data, error } = await supabase
+      .from("gift_responses")
+      .select("id, answer, created_at")
+      .eq("gift_id", giftId)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error("Could not load responses:", error);
+      setDashboardNotice("Couldn't load responses. Please try again.");
+    } else {
+      setGiftResponses((current) => ({
+        ...current,
+        [giftId]: data || [],
+      }));
+      setDashboardNotice("");
+    }
+
+    setResponsesLoading(false);
+  }
+
+  async function toggleGiftResponses(giftId) {
+    if (openResponseGiftId === giftId) {
+      setOpenResponseGiftId(null);
+      return;
+    }
+
+    setOpenResponseGiftId(giftId);
+    await loadGiftResponses(giftId);
   }
 
   // Open the account panel.
@@ -415,6 +519,8 @@ function App() {
     }
 
     setMyGifts([]);
+    setGiftResponses({});
+    setOpenResponseGiftId(null);
     setDashboardNotice("");
     setShowAuth(false);
     setActiveTab("Discover");
@@ -443,7 +549,6 @@ function App() {
       let giftId = editingGiftId;
 
       if (editingGiftId) {
-        // UPDATE the existing database row instead of inserting a new one.
         const { data, error } = await supabase
           .from("gifts")
           .update({ gift_data: gift })
@@ -467,7 +572,6 @@ function App() {
 
         giftId = data.id;
 
-        // Update the visible dashboard card immediately.
         setMyGifts((current) =>
           current.map((item) =>
             item.id === giftId
@@ -476,7 +580,6 @@ function App() {
           )
         );
       } else {
-        // Normal new-gift creation.
         const { data, error } = await supabase.rpc("create_gift", {
           payload: gift,
         });
@@ -498,8 +601,6 @@ function App() {
       const link =
         `${window.location.origin}${window.location.pathname}#gift=${giftId}`;
 
-      // Editing is complete. Clear the edit state so the next save creates
-      // a new gift instead of changing this one again.
       const wasEditing = Boolean(editingGiftId);
       setEditingGiftId(null);
 
@@ -528,13 +629,15 @@ function App() {
   }
 
   function startNewGift() {
-    // Important: do not accidentally update the previous gift.
     setEditingGiftId(null);
     setGift({ ...DEFAULT_GIFT, photos: [] });
     setShowEditor(true);
     setNotice("");
     setRecipientMode(false);
     setRevealed(false);
+    setQuizAnswer("");
+    setQuizSubmitted(false);
+    setQuizNotice("");
     window.history.replaceState(null, "", window.location.pathname);
     document.getElementById("create")?.scrollIntoView({ behavior: "smooth" });
   }
@@ -581,7 +684,6 @@ function App() {
     }
   }
 
-  // Load a gift into the editor and remember its database ID.
   function editExistingGift(item) {
     setGift({ ...DEFAULT_GIFT, ...(item.gift_data || {}) });
     setEditingGiftId(item.id);
@@ -617,23 +719,42 @@ function App() {
 
     setMyGifts((current) => current.filter((item) => item.id !== id));
 
-    // If the deleted gift was open in the editor, leave edit mode.
     if (editingGiftId === id) {
       setEditingGiftId(null);
       setGift({ ...DEFAULT_GIFT, photos: [] });
     }
 
+    if (openResponseGiftId === id) {
+      setOpenResponseGiftId(null);
+    }
+
+    setGiftResponses((current) => {
+      const updated = { ...current };
+      delete updated[id];
+      return updated;
+    });
+
     setDashboardNotice("Gift deleted.");
   }
 
+  // Recipient view
   if (recipientMode) {
     return (
-      <main className="recipient-screen" style={{ "--gift-bg": gift.background }}>
+      <main
+        className="recipient-screen"
+        style={{
+          "--gift-bg": gift.background,
+          "--gift-text": getReadableTextColor(gift.background),
+        }}
+      >
         <div className="recipient-logo">
           LUNA<span>STUDIO</span>
         </div>
 
-        <div className={`recipient-gift ${gift.font}`}>
+        <div
+          className={`recipient-gift ${gift.font}`}
+          style={{ color: "var(--gift-text)" }}
+        >
           <div className="recipient-overline">A LITTLE SOMETHING FOR YOU</div>
 
           {!revealed ? (
@@ -665,12 +786,31 @@ function App() {
               {gift.type === "Question game" && (
                 <div className="recipient-quiz">
                   <strong>{gift.question}</strong>
-                  <input
+
+                  <textarea
                     value={quizAnswer}
                     onChange={(e) => setQuizAnswer(e.target.value)}
-                    placeholder="Your answer..."
+                    placeholder="Write your answer..."
+                    disabled={quizSubmitted || quizSubmitting}
+                    maxLength={2000}
                   />
-                  {quizAnswer && <p>Thanks for playing ♡</p>}
+
+                  <button
+                    type="button"
+                    className="button button-dark"
+                    onClick={submitQuizAnswer}
+                    disabled={quizSubmitting || quizSubmitted}
+                  >
+                    {quizSubmitting
+                      ? "Sending..."
+                      : quizSubmitted
+                        ? "Answer sent ♡"
+                        : "Send answer"}
+                  </button>
+
+                  {quizNotice && (
+                    <p role="status">{quizNotice}</p>
+                  )}
                 </div>
               )}
 
@@ -1310,7 +1450,14 @@ function App() {
                 <span>YOUR DESIGN ↗</span>
               </div>
 
-              <div className={`preview-card ${gift.font}`} style={{ "--preview-bg": gift.background }}>
+              <div
+                className={`preview-card ${gift.font}`}
+                style={{
+                  "--preview-bg": gift.background,
+                  "--preview-text": getReadableTextColor(gift.background),
+                  color: getReadableTextColor(gift.background),
+                }}
+              >
                 <span className="preview-star">✳</span>
                 <small>A LITTLE SOMETHING FOR</small>
                 <span className="preview-flower">
@@ -1403,7 +1550,10 @@ function App() {
                       <article
                         className="draft-card"
                         key={item.id}
-                        style={{ background: data.background || "#f2dce4" }}
+                        style={{
+                          background: data.background || "#f2dce4",
+                          color: getReadableTextColor(data.background || "#f2dce4"),
+                        }}
                       >
                         <span>✉</span>
                         <strong>{data.title || "Untitled gift"}</strong>
@@ -1433,7 +1583,48 @@ function App() {
                           >
                             Delete
                           </button>
+
+                          {data.type === "Question game" && (
+                            <button
+                              className="button button-dark"
+                              onClick={() => toggleGiftResponses(item.id)}
+                            >
+                              {openResponseGiftId === item.id
+                                ? "Hide responses"
+                                : "View responses"}
+                            </button>
+                          )}
                         </div>
+
+                        {openResponseGiftId === item.id && (
+                          <div className="gift-responses-panel">
+                            <h4>Recipient answers ♡</h4>
+
+                            {responsesLoading ? (
+                              <p>Loading answers...</p>
+                            ) : !giftResponses[item.id]?.length ? (
+                              <p>No answers yet. Share your gift to receive responses.</p>
+                            ) : (
+                              <>
+                                <p className="response-count">
+                                  {giftResponses[item.id].length} response(s)
+                                </p>
+
+                                {giftResponses[item.id].map((response) => (
+                                  <div
+                                    key={response.id}
+                                    className="gift-response-item"
+                                  >
+                                    <p>{response.answer}</p>
+                                    <small>
+                                      {new Date(response.created_at).toLocaleString()}
+                                    </small>
+                                  </div>
+                                ))}
+                              </>
+                            )}
+                          </div>
+                        )}
                       </article>
                     );
                   })}
