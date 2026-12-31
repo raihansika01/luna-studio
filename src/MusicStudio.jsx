@@ -26,6 +26,7 @@ export default function MusicStudio({
   const [tab, setTab] = useState("search");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [previewSongId, setPreviewSongId] = useState(null);
 
   const apiKey = import.meta.env.VITE_YOUTUBE_API_KEY;
 
@@ -92,6 +93,7 @@ export default function MusicStudio({
     setLoading(true);
     setError("");
     setSongs([]);
+    setPreviewSongId(null);
 
     try {
       const params = new URLSearchParams({
@@ -209,6 +211,12 @@ export default function MusicStudio({
     };
   }
 
+  function togglePreview(song) {
+    setPreviewSongId((current) =>
+      current === song.videoId ? null : song.videoId
+    );
+  }
+
   const displayedSongs =
     tab === "favorites"
       ? favorites.map(favoriteToSong)
@@ -241,7 +249,10 @@ export default function MusicStudio({
         <button
           type="button"
           className={tab === "search" ? "active" : ""}
-          onClick={() => setTab("search")}
+          onClick={() => {
+            setTab("search");
+            setPreviewSongId(null);
+          }}
         >
           Search songs
         </button>
@@ -255,6 +266,7 @@ export default function MusicStudio({
               return;
             }
             setTab("favorites");
+            setPreviewSongId(null);
           }}
         >
           ♡ My Music
@@ -301,14 +313,32 @@ export default function MusicStudio({
           const isSelected =
             selectedSong?.videoId === song.videoId;
 
+          const isPreviewing =
+            previewSongId === song.videoId;
+
           return (
             <article className="music-card" key={song.videoId}>
-              {song.thumbnail && (
-                <img
-                  src={song.thumbnail}
-                  alt=""
-                  loading="lazy"
-                />
+              {isPreviewing ? (
+                <div className="music-preview-player">
+                  <iframe
+                    key={song.videoId}
+                    src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(
+                      song.videoId
+                    )}?autoplay=1&playsinline=1&rel=0`}
+                    title={`Preview: ${song.title}`}
+                    allow="autoplay; encrypted-media; picture-in-picture"
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    allowFullScreen
+                  />
+                </div>
+              ) : (
+                song.thumbnail && (
+                  <img
+                    src={song.thumbnail}
+                    alt=""
+                    loading="lazy"
+                  />
+                )
               )}
 
               <div className="music-card-info">
@@ -316,6 +346,19 @@ export default function MusicStudio({
                 <p>{song.channelTitle}</p>
 
                 <div className="music-card-actions">
+                  <button
+                    type="button"
+                    className="music-preview-button"
+                    onClick={() => togglePreview(song)}
+                    aria-label={
+                      isPreviewing
+                        ? `Close preview of ${song.title}`
+                        : `Play preview of ${song.title}`
+                    }
+                  >
+                    {isPreviewing ? "✕ Close player" : "▶ Listen"}
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => chooseSong(song)}

@@ -273,3 +273,55 @@
     padding: 13px;
   }
 }
+
+/* LUNA MUSIC STUDIO — INLINE SONG PREVIEW */
+
+.music-preview-player {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #211b1e;
+  border-radius: 12px;
+}
+
+.music-preview-player iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.music-preview-button {
+  background: #f4e5eb;
+  color: #824c62;
+  border: 1px solid rgba(130, 76, 98, 0.15);
+}
+
+.music-preview-button:hover {
+  background: #ead1dc;
+}
+
+.music-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.music-card-actions button {
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.music-card-actions button:hover {
+  transform: translateY(-1px);
+}
+
+@media (max-width: 480px) {
+  .music-preview-player {
+    aspect-ratio: 16 / 9;
+  }
+
+  .music-card-actions {
+    gap: 6px;
+  }
+}
