@@ -1,6 +1,6 @@
-
 import { useEffect, useMemo, useState } from "react";
 import "./App.css";
+import { supabase } from "./supabase";
 
 const AESTHETICS = [
   { name: "Coquette", emoji: "🎀", desc: "Bows, blush & romance", tone: "pink" },
@@ -62,14 +62,10 @@ const DEFAULT_GIFT = {
   answer: "",
 };
 
-function readSharedGift() {
-  try {
-    const params = new URLSearchParams(window.location.hash.slice(1));
-    const raw = params.get("gift");
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
+function readSharedGiftId() {
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  const id = params.get("gift");
+  return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
 }
 
 function safeRead(key, fallback) {
@@ -81,19 +77,16 @@ function safeRead(key, fallback) {
   }
 }
 
-// Improved clipboard function with fallback support
 async function copyTextToClipboard(text) {
-  // First attempt: modern clipboard API
   try {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(text);
       return true;
     }
   } catch (error) {
-    console.warn("Modern clipboard method failed:", error);
+    console.warn("Clipboard error:", error);
   }
 
-  // Second attempt: traditional browser copy method
   try {
     const textArea = document.createElement("textarea");
     textArea.value = text;
@@ -101,21 +94,16 @@ async function copyTextToClipboard(text) {
     textArea.style.position = "fixed";
     textArea.style.top = "0";
     textArea.style.left = "-9999px";
-
     document.body.appendChild(textArea);
     textArea.focus();
     textArea.select();
-    textArea.setSelectionRange(0, text.length);
-
     const copied = document.execCommand("copy");
     document.body.removeChild(textArea);
-
-    if (copied) return true;
+    return copied;
   } catch (error) {
-    console.warn("Fallback clipboard method failed:", error);
+    console.warn("Fallback clipboard error:", error);
+    return false;
   }
-
-  return false;
 }
 
 function App() {
@@ -134,13 +122,125 @@ function App() {
   const [quizAnswer, setQuizAnswer] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
 
+  // Account and authentication state
+  const [session, setSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authMode, setAuthMode] = useState("login");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authNotice, setAuthNotice] = useState("");
+  const [showAuth, setShowAuth] = useState(false);
+
+  // Creator dashboard state
+  const [myGifts, setMyGifts] = useState([]);
+  const [giftsLoading, setGiftsLoading] = useState(false);
+  const [dashboardNotice, setDashboardNotice] = useState("");
+
+  // NEW: remembers which existing gift is currently being edited.
+  const [editingGiftId, setEditingGiftId] = useState(null);
+
+  // Restore the current Supabase session and listen for auth changes.
   useEffect(() => {
-    const shared = readSharedGift();
-    if (shared) {
-      setGift({ ...DEFAULT_GIFT, ...shared });
-      setRecipientMode(true);
+    let mounted = true;
+
+    async function restoreSession() {
+      const { data, error } = await supabase.auth.getSession();
+
+      if (!mounted) return;
+
+      if (error) {
+        console.error("Session error:", error);
+      }
+
+      setSession(data?.session || null);
+      setAuthLoading(false);
     }
+
+    restoreSession();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      setSession(newSession);
+      setAuthLoading(false);
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
   }, []);
+
+  // Load a shared gift from Supabase.
+  useEffect(() => {
+    async function loadSharedGift() {
+      const giftId = readSharedGiftId();
+      if (!giftId) return;
+
+      setNotice("Opening your special gift...");
+
+      try {
+        const { data, error } = await supabase.rpc("get_gift", {
+          gift_id: giftId,
+        });
+
+        if (error || !data) {
+          console.error("Gift loading error:", error);
+          setNotice("This gift could not be found.");
+          return;
+        }
+
+        setGift({ ...DEFAULT_GIFT, ...data });
+        setRecipientMode(true);
+        setNotice("");
+      } catch (error) {
+        console.error("Gift loading error:", error);
+        setNotice("Something went wrong while opening this gift.");
+      }
+    }
+
+    loadSharedGift();
+  }, []);
+
+  // Load gifts belonging to the signed-in creator.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadMyGifts() {
+      if (!session?.user?.id) {
+        setMyGifts([]);
+        return;
+      }
+
+      setGiftsLoading(true);
+      setDashboardNotice("");
+
+      const { data, error } = await supabase
+        .from("gifts")
+        .select("id, gift_data, created_at")
+        .eq("owner_id", session.user.id)
+        .order("created_at", { ascending: false });
+
+      if (cancelled) return;
+
+      if (error) {
+        console.error("Dashboard loading error:", error);
+        setDashboardNotice("Couldn't load your gifts. Please refresh and try again.");
+        setMyGifts([]);
+      } else {
+        setMyGifts(data || []);
+      }
+
+      setGiftsLoading(false);
+    }
+
+    loadMyGifts();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user?.id]);
 
   useEffect(() => {
     localStorage.setItem("luna-favourites", JSON.stringify(favourites));
@@ -186,6 +286,9 @@ function App() {
   }
 
   function chooseTemplate(item) {
+    // Choosing a new template starts a new gift, not an edit.
+    setEditingGiftId(null);
+
     setGift((current) => ({
       ...current,
       title: item.title,
@@ -229,6 +332,7 @@ function App() {
   }
 
   function loadDraft(draft) {
+    setEditingGiftId(null);
     setGift({ ...DEFAULT_GIFT, ...draft });
     setShowEditor(true);
     setActiveTab("Discover");
@@ -236,34 +340,197 @@ function App() {
     document.getElementById("create")?.scrollIntoView({ behavior: "smooth" });
   }
 
-  // Fixed share-link creation and copying
+  // Open the account panel.
+  function openAuth(mode = "login") {
+    setAuthMode(mode);
+    setAuthNotice("");
+    setAuthPassword("");
+    setShowAuth(true);
+  }
+
+  // Sign up or log in.
+  async function handleAuthSubmit(event) {
+    event.preventDefault();
+
+    if (!authEmail.trim() || !authPassword) {
+      setAuthNotice("Please enter your email and password.");
+      return;
+    }
+
+    if (authPassword.length < 8) {
+      setAuthNotice("Your password must contain at least 8 characters.");
+      return;
+    }
+
+    setAuthBusy(true);
+    setAuthNotice("");
+
+    try {
+      if (authMode === "signup") {
+        const { data, error } = await supabase.auth.signUp({
+          email: authEmail.trim(),
+          password: authPassword,
+          options: {
+            emailRedirectTo: `${window.location.origin}${window.location.pathname}`,
+          },
+        });
+
+        if (error) throw error;
+
+        if (data.session) {
+          setShowAuth(false);
+          setAuthNotice("");
+        } else {
+          setAuthNotice(
+            "Account created! Check your inbox for the confirmation email, then return here to log in."
+          );
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: authEmail.trim(),
+          password: authPassword,
+        });
+
+        if (error) throw error;
+
+        setShowAuth(false);
+        setAuthPassword("");
+        setAuthNotice("");
+      }
+    } catch (error) {
+      console.error("Authentication error:", error);
+      setAuthNotice(error.message || "Authentication failed. Please try again.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleLogout() {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      console.error("Logout error:", error);
+      setDashboardNotice("Couldn't log out. Please try again.");
+      return;
+    }
+
+    setMyGifts([]);
+    setDashboardNotice("");
+    setShowAuth(false);
+    setActiveTab("Discover");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // Create a new gift OR update the existing gift being edited.
   async function createShareLink() {
     if (!gift.recipient.trim() || !gift.message.trim()) {
       setNotice("Add the recipient's name and a message first.");
       return;
     }
 
+    if (editingGiftId && !session?.user?.id) {
+      setNotice("Please log in again to update this gift.");
+      return;
+    }
+
     try {
-      const payload = encodeURIComponent(JSON.stringify(gift));
-      const link = `${window.location.origin}${window.location.pathname}#gift=${payload}`;
+      setNotice(
+        editingGiftId
+          ? "Updating your gift..."
+          : "Creating your special gift..."
+      );
+
+      let giftId = editingGiftId;
+
+      if (editingGiftId) {
+        // UPDATE the existing database row instead of inserting a new one.
+        const { data, error } = await supabase
+          .from("gifts")
+          .update({ gift_data: gift })
+          .eq("id", editingGiftId)
+          .eq("owner_id", session.user.id)
+          .select("id, gift_data, created_at")
+          .single();
+
+        if (error) {
+          console.error("Supabase gift update error:", error);
+          setNotice(
+            "Could not update your gift. Check the Supabase update policy and try again."
+          );
+          return;
+        }
+
+        if (!data) {
+          setNotice("The gift could not be updated. Please refresh and try again.");
+          return;
+        }
+
+        giftId = data.id;
+
+        // Update the visible dashboard card immediately.
+        setMyGifts((current) =>
+          current.map((item) =>
+            item.id === giftId
+              ? { ...item, gift_data: data.gift_data }
+              : item
+          )
+        );
+      } else {
+        // Normal new-gift creation.
+        const { data, error } = await supabase.rpc("create_gift", {
+          payload: gift,
+        });
+
+        if (error) {
+          console.error("Supabase gift creation error:", error);
+          setNotice("Could not save your gift. Please try again.");
+          return;
+        }
+
+        if (!data) {
+          setNotice("No gift ID was returned. Please try again.");
+          return;
+        }
+
+        giftId = data;
+      }
+
+      const link =
+        `${window.location.origin}${window.location.pathname}#gift=${giftId}`;
+
+      // Editing is complete. Clear the edit state so the next save creates
+      // a new gift instead of changing this one again.
+      const wasEditing = Boolean(editingGiftId);
+      setEditingGiftId(null);
 
       const copied = await copyTextToClipboard(link);
 
       if (copied) {
-        setNotice("Your gift link has been copied! ✨");
+        setNotice(
+          wasEditing
+            ? "Your gift has been updated! Your original share link is copied. ✨"
+            : session
+              ? "Your gift is saved to your account and the link is copied! ✨"
+              : "Your unique gift link has been copied! ✨"
+        );
       } else {
-        // Last resort: display the link for manual copying
-        window.prompt("Copy your gift link using Ctrl+C:", link);
-        setNotice("Your gift link is ready. Copy it from the box above.");
+        window.prompt("Copy your gift link:", link);
+        setNotice(
+          wasEditing
+            ? "Your gift has been updated. Copy the link from the box."
+            : "Your gift is saved. Copy the link from the box."
+        );
       }
     } catch (error) {
       console.error("Share link error:", error);
-      setNotice("Something went wrong while creating your link. Please try again.");
+      setNotice("Something went wrong. Please try again.");
     }
   }
 
   function startNewGift() {
-    setGift(DEFAULT_GIFT);
+    // Important: do not accidentally update the previous gift.
+    setEditingGiftId(null);
+    setGift({ ...DEFAULT_GIFT, photos: [] });
     setShowEditor(true);
     setNotice("");
     setRecipientMode(false);
@@ -296,9 +563,67 @@ function App() {
       }));
 
       setNotice(
-        "Photos added to your preview. Remember: very large images may make a share link too long."
+        "Photos added to your preview. Large photos may exceed the current upload limit."
       );
     });
+  }
+
+  async function copyExistingGiftLink(id) {
+    const link =
+      `${window.location.origin}${window.location.pathname}#gift=${id}`;
+
+    const copied = await copyTextToClipboard(link);
+
+    if (copied) {
+      setDashboardNotice("Gift link copied! ✨");
+    } else {
+      window.prompt("Copy your gift link:", link);
+    }
+  }
+
+  // Load a gift into the editor and remember its database ID.
+  function editExistingGift(item) {
+    setGift({ ...DEFAULT_GIFT, ...(item.gift_data || {}) });
+    setEditingGiftId(item.id);
+    setShowEditor(true);
+    setRecipientMode(false);
+    setRevealed(false);
+    setActiveTab("Discover");
+    setNotice(
+      "You're editing this gift. Save your changes to update the original share link."
+    );
+
+    document.getElementById("create")?.scrollIntoView({ behavior: "smooth" });
+  }
+
+  async function deleteExistingGift(id) {
+    const confirmed = window.confirm(
+      "Delete this gift permanently? Anyone using its link will no longer be able to open it."
+    );
+
+    if (!confirmed) return;
+
+    const { error } = await supabase
+      .from("gifts")
+      .delete()
+      .eq("id", id)
+      .eq("owner_id", session.user.id);
+
+    if (error) {
+      console.error("Gift deletion error:", error);
+      setDashboardNotice("Couldn't delete this gift. Please try again.");
+      return;
+    }
+
+    setMyGifts((current) => current.filter((item) => item.id !== id));
+
+    // If the deleted gift was open in the editor, leave edit mode.
+    if (editingGiftId === id) {
+      setEditingGiftId(null);
+      setGift({ ...DEFAULT_GIFT, photos: [] });
+    }
+
+    setDashboardNotice("Gift deleted.");
   }
 
   if (recipientMode) {
@@ -366,6 +691,163 @@ function App() {
 
   return (
     <div className="site">
+      {/* Authentication modal */}
+      {showAuth && (
+        <div
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setShowAuth(false);
+          }}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1000,
+            background: "rgba(25, 20, 22, 0.58)",
+            display: "grid",
+            placeItems: "center",
+            padding: "20px",
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="auth-title"
+            style={{
+              width: "min(100%, 440px)",
+              background: "#fffdf9",
+              color: "#302824",
+              padding: "34px",
+              borderRadius: "8px",
+              boxShadow: "0 25px 80px rgba(0,0,0,.2)",
+              position: "relative",
+            }}
+          >
+            <button
+              onClick={() => setShowAuth(false)}
+              aria-label="Close"
+              style={{
+                position: "absolute",
+                top: "15px",
+                right: "17px",
+                border: 0,
+                background: "transparent",
+                fontSize: "24px",
+                cursor: "pointer",
+              }}
+            >
+              ×
+            </button>
+
+            <div className="eyebrow">WELCOME TO LUNA STUDIO</div>
+            <h2 id="auth-title" style={{ margin: "14px 0 8px", fontFamily: "Georgia, serif" }}>
+              {authMode === "signup" ? "Create your account." : "Welcome back."}
+            </h2>
+            <p style={{ color: "#776e68", lineHeight: 1.6, marginBottom: "24px" }}>
+              {authMode === "signup"
+                ? "Create an account to keep your gifts together."
+                : "Sign in to access your personal creative space."}
+            </p>
+
+            <form onSubmit={handleAuthSubmit}>
+              <label htmlFor="auth-email" style={{ display: "block", marginBottom: "7px", fontSize: "11px", letterSpacing: "1px" }}>
+                EMAIL ADDRESS
+              </label>
+              <input
+                id="auth-email"
+                type="email"
+                autoComplete="email"
+                required
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                placeholder="you@example.com"
+                style={{
+                  width: "100%",
+                  boxSizing: "border-box",
+                  padding: "13px",
+                  marginBottom: "18px",
+                  border: "1px solid #ded6ce",
+                  background: "white",
+                  color: "#302824",
+                }}
+              />
+
+              <label htmlFor="auth-password" style={{ display: "block", marginBottom: "7px", fontSize: "11px", letterSpacing: "1px" }}>
+                PASSWORD
+              </label>
+              <input
+                id="auth-password"
+                type="password"
+                autoComplete={authMode === "signup" ? "new-password" : "current-password"}
+                required
+                minLength={8}
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                placeholder="At least 8 characters"
+                style={{
+                  width: "100%",
+                  boxSizing: "border-box",
+                  padding: "13px",
+                  marginBottom: "18px",
+                  border: "1px solid #ded6ce",
+                  background: "white",
+                  color: "#302824",
+                }}
+              />
+
+              <button
+                className="button button-dark"
+                type="submit"
+                disabled={authBusy}
+                style={{ width: "100%", justifyContent: "center" }}
+              >
+                {authBusy
+                  ? "Please wait..."
+                  : authMode === "signup"
+                    ? "Create account ↗"
+                    : "Log in ↗"}
+              </button>
+            </form>
+
+            {authNotice && (
+              <p
+                role="status"
+                style={{
+                  marginTop: "17px",
+                  padding: "12px",
+                  background: "#f5eee9",
+                  color: "#55443c",
+                  lineHeight: 1.5,
+                  fontSize: "13px",
+                  overflowWrap: "anywhere",
+                }}
+              >
+                {authNotice}
+              </p>
+            )}
+
+            <p style={{ marginTop: "22px", textAlign: "center", fontSize: "13px", color: "#776e68" }}>
+              {authMode === "signup" ? "Already have an account?" : "New to Luna Studio?"}{" "}
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode(authMode === "signup" ? "login" : "signup");
+                  setAuthNotice("");
+                }}
+                style={{
+                  border: 0,
+                  background: "transparent",
+                  textDecoration: "underline",
+                  cursor: "pointer",
+                  color: "#302824",
+                }}
+              >
+                {authMode === "signup" ? "Log in" : "Create an account"}
+              </button>
+            </p>
+          </div>
+        </div>
+      )}
+
       <header className="topbar">
         <a className="wordmark" href="#top" onClick={() => setActiveTab("Discover")}>
           LUNA<span>STUDIO</span><sup>®</sup>
@@ -425,17 +907,28 @@ function App() {
           </button>
         </nav>
 
-        <button className="top-cta" onClick={startNewGift}>
-          Create a gift <span>↗</span>
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          {authLoading ? (
+            <span style={{ fontSize: "12px" }}>Loading...</span>
+          ) : session ? (
+            <button
+              className="top-cta"
+              onClick={() => {
+                document.getElementById("account-dashboard")?.scrollIntoView({ behavior: "smooth" });
+              }}
+            >
+              My account <span>↗</span>
+            </button>
+          ) : (
+            <button className="top-cta" onClick={() => openAuth("login")}>
+              Log in <span>↗</span>
+            </button>
+          )}
 
-        <button
-          className="menu-toggle"
-          aria-label="Toggle navigation"
-          onClick={() => setMobileMenu((v) => !v)}
-        >
-          ☰
-        </button>
+          <button className="menu-toggle" aria-label="Toggle navigation" onClick={() => setMobileMenu((v) => !v)}>
+            ☰
+          </button>
+        </div>
       </header>
 
       <main id="top">
@@ -573,7 +1066,9 @@ function App() {
             <div>
               <div className="eyebrow">03 / THE DISCOVERY SPACE</div>
               <h2>
-                {activeTab === "Favourites" ? <>Your saved <em>favourites.</em></> : <>Find your <em>something.</em></>}
+                {activeTab === "Favourites"
+                  ? <>Your saved <em>favourites.</em></>
+                  : <>Find your <em>something.</em></>}
               </h2>
               <p>Explore the collection, filter your mood and find a design to make yours.</p>
             </div>
@@ -619,7 +1114,11 @@ function App() {
 
           <div className="collection-meta">
             <span>
-              {activeTab === "Favourites" ? "YOUR PERSONAL COLLECTION" : aesthetic !== "All" ? `${aesthetic.toUpperCase()} EDIT` : "CURATED FOR YOUR MOMENTS"}
+              {activeTab === "Favourites"
+                ? "YOUR PERSONAL COLLECTION"
+                : aesthetic !== "All"
+                  ? `${aesthetic.toUpperCase()} EDIT`
+                  : "CURATED FOR YOUR MOMENTS"}
             </span>
             <span>{visibleTemplates.length} RESULTS</span>
           </div>
@@ -697,7 +1196,13 @@ function App() {
               <div className="editor-heading">
                 <div>
                   <div className="eyebrow">THE GIFT EDITOR</div>
-                  <h3>{showEditor ? "Your creative space." : "Start with a little idea."}</h3>
+                  <h3>
+                    {editingGiftId
+                      ? "Edit your existing gift."
+                      : showEditor
+                        ? "Your creative space."
+                        : "Start with a little idea."}
+                  </h3>
                 </div>
                 <span>✳</span>
               </div>
@@ -712,6 +1217,12 @@ function App() {
 
               {showEditor && (
                 <>
+                  {editingGiftId && (
+                    <p className="editor-notice">
+                      You're editing an existing gift. Saving will update its original share link.
+                    </p>
+                  )}
+
                   <label htmlFor="gift-title">GIFT TITLE</label>
                   <input id="gift-title" value={gift.title} onChange={(e) => updateGift("title", e.target.value)} />
 
@@ -777,13 +1288,17 @@ function App() {
 
                   <div className="editor-actions">
                     <button className="button button-outline" onClick={saveDraft}>Save draft ♡</button>
-                    <button className="button button-dark" onClick={createShareLink}>Create share link ↗</button>
+                    <button className="button button-dark" onClick={createShareLink}>
+                      {editingGiftId ? "Update existing gift ↗" : "Create share link ↗"}
+                    </button>
                   </div>
 
                   {notice && <p className="editor-notice">{notice}</p>}
 
                   <p className="editor-hint">
-                    Drafts and favourites are saved in this browser. Public sharing requires deployment. Very large photos may exceed URL sharing limits.
+                    Drafts and favourites are saved on this device.
+                    Published gifts are stored in Luna Studio's cloud database.
+                    {session && " Gifts you create while logged in are listed in My Gifts."}
                   </p>
                 </>
               )}
@@ -821,11 +1336,141 @@ function App() {
           </div>
         </section>
 
+        {/* Creator account dashboard */}
+        <section className="section drafts-section" id="account-dashboard">
+          <div className="section-head">
+            <div>
+              <div className="eyebrow">05 / YOUR PRIVATE CREATIVE SPACE</div>
+              <h2>Creator <em>dashboard.</em></h2>
+              <p>Manage your account and the gifts you've created.</p>
+            </div>
+          </div>
+
+          {authLoading ? (
+            <div className="draft-empty">
+              <p>Loading your account...</p>
+            </div>
+          ) : session ? (
+            <>
+              <div
+                style={{
+                  padding: "22px",
+                  background: "#f3eee8",
+                  marginBottom: "25px",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "15px",
+                }}
+              >
+                <div>
+                  <div className="eyebrow">SIGNED IN AS</div>
+                  <strong style={{ overflowWrap: "anywhere" }}>{session.user.email}</strong>
+                  <p style={{ marginBottom: 0, fontSize: "13px", color: "#776e68" }}>
+                    Your Luna Studio creator account
+                  </p>
+                </div>
+
+                <button className="button button-outline" onClick={handleLogout}>
+                  Log out ↗
+                </button>
+              </div>
+
+              <div className="section-head">
+                <div>
+                  <div className="eyebrow">YOUR CLOUD COLLECTION</div>
+                  <h2>My <em>gifts.</em></h2>
+                  <p>Gifts created while signed in will appear here.</p>
+                </div>
+                <span className="result-count">{myGifts.length} GIFTS</span>
+              </div>
+
+              {dashboardNotice && (
+                <p role="status" className="editor-notice">{dashboardNotice}</p>
+              )}
+
+              {giftsLoading ? (
+                <div className="draft-empty">
+                  <p>Loading your gifts...</p>
+                </div>
+              ) : myGifts.length ? (
+                <div className="draft-grid">
+                  {myGifts.map((item) => {
+                    const data = item.gift_data || {};
+
+                    return (
+                      <article
+                        className="draft-card"
+                        key={item.id}
+                        style={{ background: data.background || "#f2dce4" }}
+                      >
+                        <span>✉</span>
+                        <strong>{data.title || "Untitled gift"}</strong>
+                        <small>For {data.recipient || "someone special"}</small>
+                        <small>
+                          {item.created_at
+                            ? new Date(item.created_at).toLocaleDateString()
+                            : ""}
+                        </small>
+
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "12px" }}>
+                          <button
+                            className="button button-dark"
+                            onClick={() => copyExistingGiftLink(item.id)}
+                          >
+                            Copy link ↗
+                          </button>
+                          <button
+                            className="button button-outline"
+                            onClick={() => editExistingGift(item)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            className="button button-outline"
+                            onClick={() => deleteExistingGift(item.id)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="draft-empty">
+                  <span>♡</span>
+                  <p>You haven't created any account-linked gifts yet.</p>
+                  <button className="button button-outline" onClick={startNewGift}>
+                    Create your first gift
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="draft-empty">
+              <span>♡</span>
+              <h3>Your creative space awaits.</h3>
+              <p>Sign in or create an account to access your personal gift dashboard.</p>
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "10px" }}>
+                <button className="button button-dark" onClick={() => openAuth("signup")}>
+                  Create account ↗
+                </button>
+                <button className="button button-outline" onClick={() => openAuth("login")}>
+                  Log in
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Local drafts */}
         <section className="section drafts-section" id="my-creations">
           <div className="section-head">
             <div>
-              <div className="eyebrow">05 / YOUR LITTLE CORNER</div>
-              <h2>My <em>creations.</em></h2>
+              <div className="eyebrow">06 / YOUR LITTLE CORNER</div>
+              <h2>My <em>drafts.</em></h2>
               <p>Your saved drafts stay on this device, ready when inspiration strikes.</p>
             </div>
             <button className="subtle-link" onClick={startNewGift}>Create a new one ↗</button>
@@ -876,6 +1521,7 @@ function App() {
             <button onClick={() => document.getElementById("discover")?.scrollIntoView({ behavior: "smooth" })}>Discover</button>
             <button onClick={() => document.getElementById("aesthetics")?.scrollIntoView({ behavior: "smooth" })}>Aesthetics</button>
             <button onClick={startNewGift}>Create</button>
+            <button onClick={() => document.getElementById("account-dashboard")?.scrollIntoView({ behavior: "smooth" })}>My account</button>
           </div>
         </div>
 
