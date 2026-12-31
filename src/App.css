@@ -1932,3 +1932,137 @@ button:disabled {
   color: #756b70;
   font-size: 11px;
 }
+
+/* ==================================
+   LUNA STUDIO — INTERACTIVE GIFT
+================================== */
+
+.envelope-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin: 35px auto 25px;
+}
+
+.animated-envelope {
+  font-size: 92px;
+  display: inline-block;
+  animation: envelopeFloat 2.5s ease-in-out infinite;
+  filter: drop-shadow(0 12px 12px rgba(80, 40, 50, 0.12));
+}
+
+.envelope-caption {
+  font-size: 9px;
+  letter-spacing: 3px;
+  opacity: 0.65;
+}
+
+@keyframes envelopeFloat {
+  0%, 100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+
+  50% {
+    transform: translateY(-12px) rotate(3deg);
+  }
+}
+
+/* Final surprise section */
+
+.final-surprise {
+  width: min(100%, 440px);
+  margin: 35px auto;
+}
+
+.surprise-reveal-button {
+  width: 100%;
+  min-height: 135px;
+  padding: 25px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: 1px solid rgba(120, 80, 90, 0.25);
+  background: rgba(255, 255, 255, 0.35);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  transition: transform 0.3s ease, background 0.3s ease;
+}
+
+.surprise-reveal-button:hover {
+  transform: translateY(-4px);
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.surprise-icon {
+  font-size: 30px;
+}
+
+.surprise-reveal-button span:nth-child(2) {
+  font-family: Georgia, serif;
+  font-size: 19px;
+}
+
+.surprise-reveal-button span:last-child {
+  font-size: 10px;
+  letter-spacing: 1.5px;
+}
+
+.surprise-message-card {
+  padding: 35px 25px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.48);
+  border: 1px solid rgba(120, 80, 90, 0.2);
+  animation: surpriseAppear 0.8s ease both;
+}
+
+.surprise-sparkle {
+  font-size: 25px;
+  letter-spacing: 8px;
+}
+
+.surprise-heading {
+  margin: 18px 0;
+  font-size: 9px;
+  letter-spacing: 3px;
+}
+
+.surprise-message-card h2 {
+  font-family: Georgia, serif;
+  font-size: clamp(22px, 5vw, 32px);
+  line-height: 1.5;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.surprise-heart {
+  display: block;
+  margin-top: 20px;
+  font-size: 27px;
+}
+
+@keyframes surpriseAppear {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animated-envelope,
+  .surprise-message-card {
+    animation: none;
+  }
+
+  .surprise-reveal-button {
+    transition: none;
+  }
+}

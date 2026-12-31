@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from "react";
 import "./App.css";
 import { supabase } from "./supabase";
@@ -52,6 +53,7 @@ const DEFAULT_GIFT = {
   recipient: "",
   sender: "",
   message: "Some people make ordinary days feel special. You're one of those people. ♡",
+  surpriseMessage: "One more little reminder: you are appreciated more than you know. ♡",
   category: "Just Because",
   aesthetic: "Coquette",
   type: "Open-me surprise",
@@ -77,7 +79,6 @@ function safeRead(key, fallback) {
   }
 }
 
-// Select readable text based on the gift background.
 function getReadableTextColor(hex) {
   const value = (hex || "").replace("#", "");
 
@@ -135,6 +136,7 @@ function App() {
   const [showEditor, setShowEditor] = useState(false);
   const [recipientMode, setRecipientMode] = useState(false);
   const [revealed, setRevealed] = useState(false);
+  const [surpriseRevealed, setSurpriseRevealed] = useState(false);
   const [notice, setNotice] = useState("");
   const [quizAnswer, setQuizAnswer] = useState("");
   const [quizSubmitting, setQuizSubmitting] = useState(false);
@@ -142,7 +144,6 @@ function App() {
   const [quizNotice, setQuizNotice] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
 
-  // Account and authentication state
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authMode, setAuthMode] = useState("login");
@@ -152,20 +153,16 @@ function App() {
   const [authNotice, setAuthNotice] = useState("");
   const [showAuth, setShowAuth] = useState(false);
 
-  // Creator dashboard state
   const [myGifts, setMyGifts] = useState([]);
   const [giftsLoading, setGiftsLoading] = useState(false);
   const [dashboardNotice, setDashboardNotice] = useState("");
 
-  // Quiz response dashboard state
   const [giftResponses, setGiftResponses] = useState({});
   const [openResponseGiftId, setOpenResponseGiftId] = useState(null);
   const [responsesLoading, setResponsesLoading] = useState(false);
 
-  // Remembers which existing gift is currently being edited.
   const [editingGiftId, setEditingGiftId] = useState(null);
 
-  // Restore the current Supabase session and listen for auth changes.
   useEffect(() => {
     let mounted = true;
 
@@ -174,9 +171,7 @@ function App() {
 
       if (!mounted) return;
 
-      if (error) {
-        console.error("Session error:", error);
-      }
+      if (error) console.error("Session error:", error);
 
       setSession(data?.session || null);
       setAuthLoading(false);
@@ -197,7 +192,6 @@ function App() {
     };
   }, []);
 
-  // Load a shared gift from Supabase.
   useEffect(() => {
     async function loadSharedGift() {
       const giftId = readSharedGiftId();
@@ -218,6 +212,11 @@ function App() {
 
         setGift({ ...DEFAULT_GIFT, ...data });
         setRecipientMode(true);
+        setRevealed(false);
+        setSurpriseRevealed(false);
+        setQuizAnswer("");
+        setQuizSubmitted(false);
+        setQuizNotice("");
         setNotice("");
       } catch (error) {
         console.error("Gift loading error:", error);
@@ -228,7 +227,6 @@ function App() {
     loadSharedGift();
   }, []);
 
-  // Load gifts belonging to the signed-in creator.
   useEffect(() => {
     let cancelled = false;
 
@@ -364,7 +362,6 @@ function App() {
     document.getElementById("create")?.scrollIntoView({ behavior: "smooth" });
   }
 
-  // Submit a recipient's quiz answer.
   async function submitQuizAnswer() {
     const giftId = readSharedGiftId();
     const answer = quizAnswer.trim();
@@ -390,10 +387,7 @@ function App() {
     try {
       const { error } = await supabase
         .from("gift_responses")
-        .insert({
-          gift_id: giftId,
-          answer,
-        });
+        .insert({ gift_id: giftId, answer });
 
       if (error) {
         console.error("Quiz submission error:", error);
@@ -410,7 +404,6 @@ function App() {
     }
   }
 
-  // Load answers belonging to a particular gift.
   async function loadGiftResponses(giftId) {
     setResponsesLoading(true);
 
@@ -444,7 +437,6 @@ function App() {
     await loadGiftResponses(giftId);
   }
 
-  // Open the account panel.
   function openAuth(mode = "login") {
     setAuthMode(mode);
     setAuthNotice("");
@@ -452,7 +444,6 @@ function App() {
     setShowAuth(true);
   }
 
-  // Sign up or log in.
   async function handleAuthSubmit(event) {
     event.preventDefault();
 
@@ -527,7 +518,6 @@ function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  // Create a new gift OR update the existing gift being edited.
   async function createShareLink() {
     if (!gift.recipient.trim() || !gift.message.trim()) {
       setNotice("Add the recipient's name and a message first.");
@@ -559,9 +549,7 @@ function App() {
 
         if (error) {
           console.error("Supabase gift update error:", error);
-          setNotice(
-            "Could not update your gift. Check the Supabase update policy and try again."
-          );
+          setNotice("Could not update your gift. Check the Supabase update policy and try again.");
           return;
         }
 
@@ -635,6 +623,7 @@ function App() {
     setNotice("");
     setRecipientMode(false);
     setRevealed(false);
+    setSurpriseRevealed(false);
     setQuizAnswer("");
     setQuizSubmitted(false);
     setQuizNotice("");
@@ -690,6 +679,7 @@ function App() {
     setShowEditor(true);
     setRecipientMode(false);
     setRevealed(false);
+    setSurpriseRevealed(false);
     setActiveTab("Discover");
     setNotice(
       "You're editing this gift. Save your changes to update the original share link."
@@ -759,26 +749,42 @@ function App() {
 
           {!revealed ? (
             <>
-              <div className="recipient-envelope" aria-hidden="true">💌</div>
+              <div className="envelope-stage">
+                <div className="recipient-envelope animated-envelope" aria-hidden="true">
+                  💌
+                </div>
+                <span className="envelope-caption">SEALED WITH LOVE</span>
+              </div>
+
               <p className="recipient-small">Someone made something special</p>
               <h1>You have a surprise.</h1>
-              <button className="button button-dark" onClick={() => setRevealed(true)}>
+
+              <button
+                className="button button-dark"
+                onClick={() => setRevealed(true)}
+              >
                 Open your gift <span>↗</span>
               </button>
             </>
           ) : (
             <>
               <div className="recipient-spark">✳</div>
+
               <p className="recipient-small">
                 A NOTE FOR {gift.recipient.toUpperCase()}
               </p>
+
               <h1>{gift.title}</h1>
               <p className="recipient-message">{gift.message}</p>
 
               {gift.photos?.length > 0 && (
                 <div className="recipient-photos">
                   {gift.photos.map((photo, i) => (
-                    <img key={i} src={photo.data} alt={photo.name || "Gift memory"} />
+                    <img
+                      key={i}
+                      src={photo.data}
+                      alt={photo.name || "Gift memory"}
+                    />
                   ))}
                 </div>
               )}
@@ -814,10 +820,38 @@ function App() {
                 </div>
               )}
 
+              <div className="final-surprise">
+                {!surpriseRevealed ? (
+                  <button
+                    type="button"
+                    className="surprise-reveal-button"
+                    onClick={() => setSurpriseRevealed(true)}
+                  >
+                    <span className="surprise-icon">🎀</span>
+                    <span>There's one more thing...</span>
+                    <span>Reveal your surprise ↗</span>
+                  </button>
+                ) : (
+                  <div className="surprise-message-card">
+                    <span className="surprise-sparkle">✧ ✳ ✧</span>
+                    <p className="surprise-heading">
+                      JUST ONE MORE THING...
+                    </p>
+                    <h2>
+                      {gift.surpriseMessage || "You are truly special. ♡"}
+                    </h2>
+                    <span className="surprise-heart">♡</span>
+                  </div>
+                )}
+              </div>
+
               <p className="recipient-signoff">
                 With love, {gift.sender || "Someone special"} ♡
               </p>
-              <div className="recipient-foot">MADE WITH LOVE AT LUNA STUDIO</div>
+
+              <div className="recipient-foot">
+                MADE WITH LOVE AT LUNA STUDIO
+              </div>
             </>
           )}
         </div>
@@ -831,7 +865,6 @@ function App() {
 
   return (
     <div className="site">
-      {/* Authentication modal */}
       {showAuth && (
         <div
           role="presentation"
@@ -879,9 +912,14 @@ function App() {
             </button>
 
             <div className="eyebrow">WELCOME TO LUNA STUDIO</div>
-            <h2 id="auth-title" style={{ margin: "14px 0 8px", fontFamily: "Georgia, serif" }}>
+
+            <h2
+              id="auth-title"
+              style={{ margin: "14px 0 8px", fontFamily: "Georgia, serif" }}
+            >
               {authMode === "signup" ? "Create your account." : "Welcome back."}
             </h2>
+
             <p style={{ color: "#776e68", lineHeight: 1.6, marginBottom: "24px" }}>
               {authMode === "signup"
                 ? "Create an account to keep your gifts together."
@@ -892,6 +930,7 @@ function App() {
               <label htmlFor="auth-email" style={{ display: "block", marginBottom: "7px", fontSize: "11px", letterSpacing: "1px" }}>
                 EMAIL ADDRESS
               </label>
+
               <input
                 id="auth-email"
                 type="email"
@@ -914,6 +953,7 @@ function App() {
               <label htmlFor="auth-password" style={{ display: "block", marginBottom: "7px", fontSize: "11px", letterSpacing: "1px" }}>
                 PASSWORD
               </label>
+
               <input
                 id="auth-password"
                 type="password"
@@ -1380,6 +1420,15 @@ function App() {
                   <label htmlFor="gift-message">YOUR MESSAGE</label>
                   <textarea id="gift-message" rows="5" value={gift.message} onChange={(e) => updateGift("message", e.target.value)} />
 
+                  <label htmlFor="gift-surprise">YOUR FINAL SURPRISE MESSAGE</label>
+                  <textarea
+                    id="gift-surprise"
+                    rows="3"
+                    value={gift.surpriseMessage || ""}
+                    onChange={(e) => updateGift("surpriseMessage", e.target.value)}
+                    placeholder="Write one last special message..."
+                  />
+
                   <label>GIFT EXPERIENCE</label>
                   <select value={gift.type} onChange={(e) => updateGift("type", e.target.value)}>
                     {GIFT_TYPES.map((t) => <option key={t.name}>{t.name}</option>)}
@@ -1483,7 +1532,6 @@ function App() {
           </div>
         </section>
 
-        {/* Creator account dashboard */}
         <section className="section drafts-section" id="account-dashboard">
           <div className="section-head">
             <div>
@@ -1565,33 +1613,19 @@ function App() {
                         </small>
 
                         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "12px" }}>
-                          <button
-                            className="button button-dark"
-                            onClick={() => copyExistingGiftLink(item.id)}
-                          >
+                          <button className="button button-dark" onClick={() => copyExistingGiftLink(item.id)}>
                             Copy link ↗
                           </button>
-                          <button
-                            className="button button-outline"
-                            onClick={() => editExistingGift(item)}
-                          >
+                          <button className="button button-outline" onClick={() => editExistingGift(item)}>
                             Edit
                           </button>
-                          <button
-                            className="button button-outline"
-                            onClick={() => deleteExistingGift(item.id)}
-                          >
+                          <button className="button button-outline" onClick={() => deleteExistingGift(item.id)}>
                             Delete
                           </button>
 
                           {data.type === "Question game" && (
-                            <button
-                              className="button button-dark"
-                              onClick={() => toggleGiftResponses(item.id)}
-                            >
-                              {openResponseGiftId === item.id
-                                ? "Hide responses"
-                                : "View responses"}
+                            <button className="button button-dark" onClick={() => toggleGiftResponses(item.id)}>
+                              {openResponseGiftId === item.id ? "Hide responses" : "View responses"}
                             </button>
                           )}
                         </div>
@@ -1611,14 +1645,9 @@ function App() {
                                 </p>
 
                                 {giftResponses[item.id].map((response) => (
-                                  <div
-                                    key={response.id}
-                                    className="gift-response-item"
-                                  >
+                                  <div key={response.id} className="gift-response-item">
                                     <p>{response.answer}</p>
-                                    <small>
-                                      {new Date(response.created_at).toLocaleString()}
-                                    </small>
+                                    <small>{new Date(response.created_at).toLocaleString()}</small>
                                   </div>
                                 ))}
                               </>
@@ -1656,7 +1685,6 @@ function App() {
           )}
         </section>
 
-        {/* Local drafts */}
         <section className="section drafts-section" id="my-creations">
           <div className="section-head">
             <div>
