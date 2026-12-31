@@ -1,0 +1,275 @@
+
+.music-studio {
+  width: 100%;
+  max-width: 1050px;
+  margin: 70px auto;
+  padding: 55px 35px;
+  border: 1px solid #f0dce5;
+  border-radius: 28px;
+  background: linear-gradient(145deg, #fffafd, #fff1f6);
+  color: #49343e;
+  box-sizing: border-box;
+}
+
+.music-heading {
+  text-align: center;
+  margin-bottom: 35px;
+}
+
+.music-eyebrow {
+  color: #b77b94;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 3px;
+}
+
+.music-heading h2 {
+  margin: 12px 0;
+  color: #694456;
+  font-family: "Playfair Display", serif;
+  font-size: clamp(32px, 5vw, 45px);
+}
+
+.music-heading p {
+  color: #987d89;
+  font-size: 14px;
+}
+
+.music-mood {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 25px;
+  flex-wrap: wrap;
+}
+
+.music-mood label {
+  color: #765366;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.music-mood select {
+  padding: 11px 18px;
+  border: 1px solid #edcfdb;
+  border-radius: 30px;
+  background: white;
+  color: #694456;
+  outline: none;
+  font: inherit;
+}
+
+.music-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 25px;
+}
+
+.music-tabs button {
+  padding: 12px 24px;
+  border: 1px solid #edcfdb;
+  border-radius: 30px;
+  background: white;
+  color: #8c6378;
+  cursor: pointer;
+  font-weight: 700;
+  transition: 0.2s ease;
+}
+
+.music-tabs button.active,
+.music-tabs button:hover {
+  background: #d98eac;
+  border-color: #d98eac;
+  color: white;
+}
+
+.music-search {
+  display: flex;
+  gap: 10px;
+  max-width: 650px;
+  margin: 0 auto 30px;
+}
+
+.music-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 15px 20px;
+  border: 1px solid #edcfdb;
+  border-radius: 30px;
+  outline: none;
+  background: white;
+  color: #49343e;
+  font: inherit;
+}
+
+.music-search input:focus {
+  border-color: #d98eac;
+  box-shadow: 0 0 0 3px #f8e1eb;
+}
+
+.music-search button {
+  padding: 0 25px;
+  border: none;
+  border-radius: 30px;
+  background: #c77f9e;
+  color: white;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.music-search button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.music-results {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.music-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid #f0dce5;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.85);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.music-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 25px rgba(151, 91, 119, 0.1);
+}
+
+.music-card img {
+  width: 112px;
+  height: 78px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 12px;
+}
+
+.music-card-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.music-card h3 {
+  margin: 0 0 6px;
+  color: #604354;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.music-card p {
+  margin: 0 0 12px;
+  color: #a08793;
+  font-size: 11px;
+}
+
+.music-card-actions {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.music-card-actions button {
+  padding: 7px 11px;
+  border: 1px solid #e9cbd8;
+  border-radius: 20px;
+  background: #fff6fa;
+  color: #96617a;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.music-card-actions button:hover {
+  background: #f4dce7;
+}
+
+.selected-song {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin: 0 auto 25px;
+  padding: 16px 20px;
+  max-width: 650px;
+  border: 1px solid #e9cbd8;
+  border-radius: 17px;
+  background: white;
+}
+
+.selected-song div {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.selected-song span {
+  color: #b17b94;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.selected-song strong {
+  color: #604354;
+  font-size: 13px;
+}
+
+.selected-song button {
+  padding: 8px 13px;
+  border: none;
+  border-radius: 20px;
+  background: #f8e6ed;
+  color: #96617a;
+  cursor: pointer;
+}
+
+.music-empty {
+  padding: 25px;
+  text-align: center;
+  color: #a08793;
+  font-size: 13px;
+}
+
+.music-error {
+  margin: 15px auto;
+  max-width: 650px;
+  color: #b54e69;
+  text-align: center;
+  font-size: 13px;
+}
+
+@media (max-width: 650px) {
+  .music-studio {
+    margin: 40px auto;
+    padding: 35px 17px;
+    border-radius: 20px;
+  }
+
+  .music-results {
+    grid-template-columns: 1fr;
+  }
+
+  .music-card img {
+    width: 95px;
+    height: 70px;
+  }
+
+  .music-search {
+    flex-direction: column;
+  }
+
+  .music-search button {
+    padding: 13px;
+  }
+}

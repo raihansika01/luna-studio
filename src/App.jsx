@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import "./App.css";
 import { supabase } from "./supabase";
+import MusicStudio from "./MusicStudio";
 
 const AESTHETICS = [
   { name: "Coquette", emoji: "🎀", desc: "Bows, blush & romance", tone: "pink" },
@@ -30,6 +31,17 @@ const GIFT_TYPES = [
   { name: "Question game", emoji: "❔", desc: "A playful little quiz experience" },
 ];
 
+const PALETTES = [
+  { name: "Blush", background: "#f2dce4", accent: "#a75e79", text: "#29241f" },
+  { name: "Champagne", background: "#e8e1d4", accent: "#98794d", text: "#29241f" },
+  { name: "Lavender", background: "#e6def1", accent: "#806b9e", text: "#29241f" },
+  { name: "Sage", background: "#dfe9df", accent: "#627d65", text: "#29241f" },
+  { name: "Midnight", background: "#282321", accent: "#e6b9c8", text: "#fffaf3" },
+  { name: "Powder Blue", background: "#dfe3f4", accent: "#697cae", text: "#29241f" },
+  { name: "Peach", background: "#f1dfd0", accent: "#bd7655", text: "#29241f" },
+  { name: "Rose", background: "#eee0eb", accent: "#a66b91", text: "#29241f" },
+];
+
 const TEMPLATES = [
   { id: "birthday-bloom", title: "Birthday Bloom", category: "Birthday", aesthetic: "Coquette", type: "Digital card", emoji: "🌸", tag: "Bestseller", description: "A sweet little birthday moment.", bg: "#f2dce4" },
   { id: "bestie-energy", title: "Bestie Energy", category: "Friendship", aesthetic: "Y2K", type: "Open-me surprise", emoji: "💿", tag: "Gen Z favourite", description: "For your favourite person, obviously.", bg: "#dfe3f4" },
@@ -46,6 +58,11 @@ const TEMPLATES = [
   { id: "party-time", title: "It's a Celebration", category: "Celebration", aesthetic: "Retro", type: "Party invitation", emoji: "🍒", tag: "Fun", description: "Good people. Good plans. Great memories.", bg: "#f0d9d0" },
   { id: "little-quiz", title: "How Well Do You Know Me?", category: "Friendship", aesthetic: "Y2K", type: "Question game", emoji: "❔", tag: "Interactive", description: "A fun little friendship test.", bg: "#dce5ef" },
   { id: "flower-post", title: "Flowers for You", category: "Love", aesthetic: "Cottagecore", type: "Digital card", emoji: "🌷", tag: "Soft", description: "A digital bunch, just for you.", bg: "#e5e9d9" },
+  { id: "midnight-letter", title: "Midnight Thoughts", category: "Love", aesthetic: "Dark Academia", type: "Love letter", emoji: "🌙", tag: "New", description: "A letter for the quiet moments.", bg: "#ded1bd" },
+  { id: "pink-paradise", title: "Pink Paradise", category: "Birthday", aesthetic: "Coquette", type: "Open-me surprise", emoji: "🎀", tag: "New", description: "A little pink celebration.", bg: "#f2dce4" },
+  { id: "golden-hour", title: "Golden Hour", category: "Memories", aesthetic: "Minimal Luxury", type: "Photo memories", emoji: "☀️", tag: "New", description: "Your favourite memories in one place.", bg: "#e8e1d4" },
+  { id: "little-sunshine", title: "Little Sunshine", category: "Friendship", aesthetic: "Cottagecore", type: "Digital card", emoji: "🌻", tag: "New", description: "For someone who brightens your days.", bg: "#e4e8d9" },
+  { id: "sweet-invitation", title: "A Sweet Invitation", category: "Celebration", aesthetic: "Dreamy Pastel", type: "Party invitation", emoji: "🦢", tag: "New", description: "Make the next get-together memorable.", bg: "#e6def1" },
 ];
 
 const DEFAULT_GIFT = {
@@ -58,7 +75,11 @@ const DEFAULT_GIFT = {
   aesthetic: "Coquette",
   type: "Open-me surprise",
   background: "#f2dce4",
+  accent: "#a75e79",
+  palette: "Blush",
   font: "serif",
+  soundscape: "none",
+  music: null,
   photos: [],
   question: "What's one memory of us you'll never forget?",
   answer: "",
@@ -82,14 +103,11 @@ function safeRead(key, fallback) {
 function getReadableTextColor(hex) {
   const value = (hex || "").replace("#", "");
 
-  if (!/^[0-9a-fA-F]{6}$/.test(value)) {
-    return "#29241f";
-  }
+  if (!/^[0-9a-fA-F]{6}$/.test(value)) return "#29241f";
 
   const r = parseInt(value.slice(0, 2), 16);
   const g = parseInt(value.slice(2, 4), 16);
   const b = parseInt(value.slice(4, 6), 16);
-
   const brightness = 0.299 * r + 0.587 * g + 0.114 * b;
 
   return brightness < 135 ? "#fffaf3" : "#29241f";
@@ -124,24 +142,94 @@ async function copyTextToClipboard(text) {
   }
 }
 
+/* Original ambient sound generated locally. */
+function createAmbientSound(kind = "soft") {
+  const AudioContextClass =
+    window.AudioContext || window.webkitAudioContext;
+
+  if (!AudioContextClass) {
+    throw new Error("Ambient audio is not supported by this browser.");
+  }
+
+  const context = new AudioContextClass();
+  const master = context.createGain();
+
+  master.gain.value = 0.035;
+  master.connect(context.destination);
+
+  const frequencies =
+    kind === "dreamy"
+      ? [261.63, 329.63, 392]
+      : kind === "warm"
+        ? [220, 277.18, 329.63]
+        : [196, 246.94, 293.66];
+
+  const oscillators = frequencies.map((frequency, index) => {
+    const oscillator = context.createOscillator();
+    const volume = context.createGain();
+
+    oscillator.type = "sine";
+    oscillator.frequency.value = frequency;
+    volume.gain.value = index === 0 ? 0.55 : 0.25;
+
+    oscillator.connect(volume);
+    volume.connect(master);
+    oscillator.start();
+
+    return oscillator;
+  });
+
+  return {
+    stop() {
+      try {
+        master.gain.setTargetAtTime(0, context.currentTime, 0.15);
+
+        window.setTimeout(() => {
+          oscillators.forEach((oscillator) => {
+            try {
+              oscillator.stop();
+            } catch {}
+          });
+
+          context.close().catch(() => {});
+        }, 700);
+      } catch {
+        context.close().catch(() => {});
+      }
+    },
+  };
+}
+
 function App() {
   const [gift, setGift] = useState(DEFAULT_GIFT);
+
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [aesthetic, setAesthetic] = useState("All");
   const [giftType, setGiftType] = useState("All");
   const [activeTab, setActiveTab] = useState("Discover");
-  const [favourites, setFavourites] = useState(() => safeRead("luna-favourites", []));
-  const [drafts, setDrafts] = useState(() => safeRead("luna-drafts", []));
+
+  const [favourites, setFavourites] = useState(() =>
+    safeRead("luna-favourites", [])
+  );
+
+  const [drafts, setDrafts] = useState(() =>
+    safeRead("luna-drafts", [])
+  );
+
   const [showEditor, setShowEditor] = useState(false);
   const [recipientMode, setRecipientMode] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [surpriseRevealed, setSurpriseRevealed] = useState(false);
   const [notice, setNotice] = useState("");
+
+  const [previewStage, setPreviewStage] = useState("cover");
+
   const [quizAnswer, setQuizAnswer] = useState("");
   const [quizSubmitting, setQuizSubmitting] = useState(false);
   const [quizSubmitted, setQuizSubmitted] = useState(false);
   const [quizNotice, setQuizNotice] = useState("");
+
   const [mobileMenu, setMobileMenu] = useState(false);
 
   const [session, setSession] = useState(null);
@@ -162,6 +250,15 @@ function App() {
   const [responsesLoading, setResponsesLoading] = useState(false);
 
   const [editingGiftId, setEditingGiftId] = useState(null);
+
+  const [audioEngine, setAudioEngine] = useState(null);
+  const [audioNotice, setAudioNotice] = useState("");
+
+  useEffect(() => {
+    return () => {
+      audioEngine?.stop();
+    };
+  }, [audioEngine]);
 
   useEffect(() => {
     let mounted = true;
@@ -308,18 +405,35 @@ function App() {
     setGift((current) => ({ ...current, [field]: value }));
   }
 
+  function choosePalette(palette) {
+    setGift((current) => ({
+      ...current,
+      palette: palette.name,
+      background: palette.background,
+      accent: palette.accent,
+    }));
+  }
+
   function chooseTemplate(item) {
     setEditingGiftId(null);
 
+    const matchingPalette =
+      PALETTES.find((palette) => palette.background === item.bg) ||
+      PALETTES[0];
+
     setGift((current) => ({
+      ...DEFAULT_GIFT,
       ...current,
       title: item.title,
       category: item.category,
       aesthetic: item.aesthetic,
       type: item.type,
       background: item.bg,
+      accent: matchingPalette.accent,
+      palette: matchingPalette.name,
     }));
 
+    setPreviewStage("cover");
     setShowEditor(true);
     setNotice("");
     document.getElementById("create")?.scrollIntoView({ behavior: "smooth" });
@@ -356,6 +470,7 @@ function App() {
   function loadDraft(draft) {
     setEditingGiftId(null);
     setGift({ ...DEFAULT_GIFT, ...draft });
+    setPreviewStage("cover");
     setShowEditor(true);
     setActiveTab("Discover");
     setNotice("Draft loaded.");
@@ -518,6 +633,29 @@ function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  function toggleAmbientSound() {
+    if (audioEngine) {
+      audioEngine.stop();
+      setAudioEngine(null);
+      setAudioNotice("Ambient sound stopped.");
+      return;
+    }
+
+    if (gift.soundscape === "none") {
+      setAudioNotice("Choose a sound style first.");
+      return;
+    }
+
+    try {
+      const engine = createAmbientSound(gift.soundscape);
+      setAudioEngine(engine);
+      setAudioNotice("Ambient sound is playing.");
+    } catch (error) {
+      console.error("Audio error:", error);
+      setAudioNotice("Your browser doesn't support this sound feature.");
+    }
+  }
+
   async function createShareLink() {
     if (!gift.recipient.trim() || !gift.message.trim()) {
       setNotice("Add the recipient's name and a message first.");
@@ -617,9 +755,15 @@ function App() {
   }
 
   function startNewGift() {
+    if (audioEngine) {
+      audioEngine.stop();
+      setAudioEngine(null);
+    }
+
     setEditingGiftId(null);
     setGift({ ...DEFAULT_GIFT, photos: [] });
     setShowEditor(true);
+    setPreviewStage("cover");
     setNotice("");
     setRecipientMode(false);
     setRevealed(false);
@@ -632,8 +776,14 @@ function App() {
   }
 
   function addPhotos(files) {
-    const selected = Array.from(files || []).slice(0, 6);
-    if (!selected.length) return;
+    const selected = Array.from(files || [])
+      .filter((file) => file.type.startsWith("image/"))
+      .slice(0, Math.max(0, 6 - (gift.photos || []).length));
+
+    if (!selected.length) {
+      setNotice("You can add up to 6 photos.");
+      return;
+    }
 
     Promise.all(
       selected.map(
@@ -651,12 +801,10 @@ function App() {
 
       setGift((current) => ({
         ...current,
-        photos: [...current.photos, ...photos].slice(0, 6),
+        photos: [...(current.photos || []), ...photos].slice(0, 6),
       }));
 
-      setNotice(
-        "Photos added to your preview. Large photos may exceed the current upload limit."
-      );
+      setNotice("Photos added to your preview. Large photos may exceed the current upload limit.");
     });
   }
 
@@ -677,13 +825,12 @@ function App() {
     setGift({ ...DEFAULT_GIFT, ...(item.gift_data || {}) });
     setEditingGiftId(item.id);
     setShowEditor(true);
+    setPreviewStage("cover");
     setRecipientMode(false);
     setRevealed(false);
     setSurpriseRevealed(false);
     setActiveTab("Discover");
-    setNotice(
-      "You're editing this gift. Save your changes to update the original share link."
-    );
+    setNotice("You're editing this gift. Save your changes to update the original share link.");
 
     document.getElementById("create")?.scrollIntoView({ behavior: "smooth" });
   }
@@ -727,14 +874,21 @@ function App() {
     setDashboardNotice("Gift deleted.");
   }
 
-  // Recipient view
+  const currentPalette =
+    PALETTES.find((palette) => palette.name === gift.palette) ||
+    PALETTES[0];
+
+  const giftTextColor = getReadableTextColor(gift.background);
+
+  /* Recipient view */
   if (recipientMode) {
     return (
       <main
         className="recipient-screen"
         style={{
           "--gift-bg": gift.background,
-          "--gift-text": getReadableTextColor(gift.background),
+          "--gift-text": giftTextColor,
+          "--gift-accent": gift.accent || currentPalette.accent,
         }}
       >
         <div className="recipient-logo">
@@ -742,13 +896,13 @@ function App() {
         </div>
 
         <div
-          className={`recipient-gift ${gift.font}`}
+          className={`recipient-gift ${gift.font || "serif"}`}
           style={{ color: "var(--gift-text)" }}
         >
           <div className="recipient-overline">A LITTLE SOMETHING FOR YOU</div>
 
           {!revealed ? (
-            <>
+            <div className="recipient-opening-stage">
               <div className="envelope-stage">
                 <div className="recipient-envelope animated-envelope" aria-hidden="true">
                   💌
@@ -765,13 +919,13 @@ function App() {
               >
                 Open your gift <span>↗</span>
               </button>
-            </>
+            </div>
           ) : (
-            <>
+            <div className="recipient-reveal-stage">
               <div className="recipient-spark">✳</div>
 
               <p className="recipient-small">
-                A NOTE FOR {gift.recipient.toUpperCase()}
+                A NOTE FOR {(gift.recipient || "YOU").toUpperCase()}
               </p>
 
               <h1>{gift.title}</h1>
@@ -786,6 +940,47 @@ function App() {
                       alt={photo.name || "Gift memory"}
                     />
                   ))}
+                </div>
+              )}
+
+              {/* Luna Studio soundtrack card */}
+              {gift.music?.videoId && (
+                <div className="recipient-music">
+                  <div className="recipient-music-heading">
+                    <span className="recipient-music-icon">♫</span>
+
+                    <div className="recipient-music-info">
+                      <p className="recipient-music-label">
+                        A SONG FOR YOU
+                      </p>
+
+                      <h3>
+                        {gift.music.title || "Your special soundtrack"}
+                      </h3>
+
+                      <span className="recipient-music-channel">
+                        {gift.music.channelTitle || "Selected with love ♡"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="recipient-music-player">
+                    <iframe
+                      src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(
+                        gift.music.videoId
+                      )}?playsinline=1&rel=0`}
+                      title={gift.music.title || "Gift soundtrack"}
+                      width="100%"
+                      height="200"
+                      allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+                      referrerPolicy="strict-origin-when-cross-origin"
+                      allowFullScreen
+                    />
+                  </div>
+
+                  <p className="recipient-music-footer">
+                    A little melody, chosen just for you ♡
+                  </p>
                 </div>
               )}
 
@@ -814,9 +1009,20 @@ function App() {
                         : "Send answer"}
                   </button>
 
-                  {quizNotice && (
-                    <p role="status">{quizNotice}</p>
-                  )}
+                  {quizNotice && <p role="status">{quizNotice}</p>}
+                </div>
+              )}
+
+              {gift.soundscape && gift.soundscape !== "none" && (
+                <div className="recipient-sound">
+                  <button
+                    type="button"
+                    className="button button-outline"
+                    onClick={toggleAmbientSound}
+                  >
+                    {audioEngine ? "Pause ambient sound" : "Play ambient sound ♫"}
+                  </button>
+                  {audioNotice && <p role="status">{audioNotice}</p>}
                 </div>
               )}
 
@@ -834,12 +1040,8 @@ function App() {
                 ) : (
                   <div className="surprise-message-card">
                     <span className="surprise-sparkle">✧ ✳ ✧</span>
-                    <p className="surprise-heading">
-                      JUST ONE MORE THING...
-                    </p>
-                    <h2>
-                      {gift.surpriseMessage || "You are truly special. ♡"}
-                    </h2>
+                    <p className="surprise-heading">JUST ONE MORE THING...</p>
+                    <h2>{gift.surpriseMessage || "You are truly special. ♡"}</h2>
                     <span className="surprise-heart">♡</span>
                   </div>
                 )}
@@ -852,7 +1054,7 @@ function App() {
               <div className="recipient-foot">
                 MADE WITH LOVE AT LUNA STUDIO
               </div>
-            </>
+            </div>
           )}
         </div>
 
@@ -1063,6 +1265,18 @@ function App() {
             }}
           >
             Gift types
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab("Discover");
+              setMobileMenu(false);
+              document.getElementById("music-studio")?.scrollIntoView({
+                behavior: "smooth",
+              });
+            }}
+          >
+            Music Studio ♫
           </button>
 
           <button
@@ -1359,6 +1573,20 @@ function App() {
           )}
         </section>
 
+        {/* YouTube Music Studio */}
+        <MusicStudio
+          session={session}
+          selectedSong={gift.music || null}
+          onSelectSong={(song) => {
+            updateGift("music", song);
+            setShowEditor(true);
+            setNotice(
+              song ? "Song added to your gift ♡" : "Gift soundtrack removed."
+            );
+          }}
+          onRequestLogin={() => openAuth("login")}
+        />
+
         <section className="creator-section" id="create">
           <div className="creator-copy">
             <div className="eyebrow">04 / YOUR CREATIVE SPACE</div>
@@ -1375,7 +1603,7 @@ function App() {
             <div className="editor">
               <div className="editor-heading">
                 <div>
-                  <div className="eyebrow">THE GIFT EDITOR</div>
+                  <div className="eyebrow">THE GIFT EDITOR · 2.0</div>
                   <h3>
                     {editingGiftId
                       ? "Edit your existing gift."
@@ -1404,21 +1632,41 @@ function App() {
                   )}
 
                   <label htmlFor="gift-title">GIFT TITLE</label>
-                  <input id="gift-title" value={gift.title} onChange={(e) => updateGift("title", e.target.value)} />
+                  <input
+                    id="gift-title"
+                    value={gift.title}
+                    onChange={(e) => updateGift("title", e.target.value)}
+                    maxLength={100}
+                  />
 
                   <div className="two-fields">
                     <div>
                       <label htmlFor="gift-to">MADE FOR</label>
-                      <input id="gift-to" placeholder="Their name" value={gift.recipient} onChange={(e) => updateGift("recipient", e.target.value)} />
+                      <input
+                        id="gift-to"
+                        placeholder="Their name"
+                        value={gift.recipient}
+                        onChange={(e) => updateGift("recipient", e.target.value)}
+                      />
                     </div>
                     <div>
                       <label htmlFor="gift-from">FROM</label>
-                      <input id="gift-from" placeholder="Your name" value={gift.sender} onChange={(e) => updateGift("sender", e.target.value)} />
+                      <input
+                        id="gift-from"
+                        placeholder="Your name"
+                        value={gift.sender}
+                        onChange={(e) => updateGift("sender", e.target.value)}
+                      />
                     </div>
                   </div>
 
                   <label htmlFor="gift-message">YOUR MESSAGE</label>
-                  <textarea id="gift-message" rows="5" value={gift.message} onChange={(e) => updateGift("message", e.target.value)} />
+                  <textarea
+                    id="gift-message"
+                    rows="5"
+                    value={gift.message}
+                    onChange={(e) => updateGift("message", e.target.value)}
+                  />
 
                   <label htmlFor="gift-surprise">YOUR FINAL SURPRISE MESSAGE</label>
                   <textarea
@@ -1434,35 +1682,129 @@ function App() {
                     {GIFT_TYPES.map((t) => <option key={t.name}>{t.name}</option>)}
                   </select>
 
-                  <label>BACKGROUND</label>
+                  <label>YOUR COLOUR PALETTE</label>
+                  <div className="studio-palette-grid">
+                    {PALETTES.map((palette) => (
+                      <button
+                        key={palette.name}
+                        type="button"
+                        className={`studio-palette ${gift.palette === palette.name ? "studio-palette-active" : ""}`}
+                        onClick={() => choosePalette(palette)}
+                        aria-label={`Choose ${palette.name} palette`}
+                        title={palette.name}
+                      >
+                        <span
+                          className="studio-palette-colour"
+                          style={{ background: palette.background }}
+                        />
+                        <span
+                          className="studio-palette-accent"
+                          style={{ background: palette.accent }}
+                        />
+                        <small>{palette.name}</small>
+                      </button>
+                    ))}
+                  </div>
+
+                  <label>BACKGROUND COLOUR</label>
                   <div className="swatches">
-                    {["#f2dce4", "#e8e1d4", "#dfe3f4", "#dfe9df", "#ded1bd", "#e6def1", "#282321"].map((c) => (
+                    {[
+                      "#f2dce4",
+                      "#e8e1d4",
+                      "#dfe3f4",
+                      "#dfe9df",
+                      "#ded1bd",
+                      "#e6def1",
+                      "#282321",
+                      "#f1dfd0",
+                    ].map((c) => (
                       <button
                         key={c}
+                        type="button"
                         style={{ background: c }}
                         className={gift.background === c ? "swatch-active" : ""}
-                        onClick={() => updateGift("background", c)}
+                        onClick={() => {
+                          const matching = PALETTES.find((p) => p.background === c);
+                          updateGift("background", c);
+                          if (matching) {
+                            updateGift("accent", matching.accent);
+                            updateGift("palette", matching.name);
+                          } else {
+                            updateGift("palette", "Custom");
+                          }
+                        }}
                         aria-label={`Choose background ${c}`}
                       />
                     ))}
                   </div>
 
                   <label>FONT STYLE</label>
-                  <select value={gift.font} onChange={(e) => updateGift("font", e.target.value)}>
+                  <select value={gift.font || "serif"} onChange={(e) => updateGift("font", e.target.value)}>
                     <option value="serif">Editorial serif</option>
                     <option value="sans">Modern sans</option>
                     <option value="script">Soft script</option>
                   </select>
 
-                  <label htmlFor="photo-upload">ADD PHOTOS (UP TO 6)</label>
-                  <input className="file-input" id="photo-upload" type="file" accept="image/*" multiple onChange={(e) => addPhotos(e.target.files)} />
+                  <label>BACKGROUND SOUND</label>
+                  <select
+                    value={gift.soundscape || "none"}
+                    onChange={(e) => {
+                      if (audioEngine) {
+                        audioEngine.stop();
+                        setAudioEngine(null);
+                      }
+                      updateGift("soundscape", e.target.value);
+                      setAudioNotice("");
+                    }}
+                  >
+                    <option value="none">No background sound</option>
+                    <option value="soft">Soft ambient</option>
+                    <option value="dreamy">Dreamy atmosphere</option>
+                    <option value="warm">Warm and mellow</option>
+                  </select>
 
-                  {gift.photos.length > 0 && (
+                  <div className="studio-audio-control">
+                    <button
+                      type="button"
+                      className="button button-outline"
+                      onClick={toggleAmbientSound}
+                      disabled={!gift.soundscape || gift.soundscape === "none"}
+                    >
+                      {audioEngine ? "Stop sound" : "Preview sound ♫"}
+                    </button>
+                    <span>{audioNotice || "Sound starts only when you press play."}</span>
+                  </div>
+
+                  <label htmlFor="photo-upload">ADD PHOTOS (UP TO 6)</label>
+                  <input
+                    className="file-input"
+                    id="photo-upload"
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={(e) => {
+                      addPhotos(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+
+                  {gift.photos?.length > 0 && (
                     <div className="photo-thumbs">
                       {gift.photos.map((p, i) => (
                         <div key={`${p.name}-${i}`}>
                           <img src={p.data} alt={p.name} />
-                          <button onClick={() => updateGift("photos", gift.photos.filter((_, index) => index !== i))}>×</button>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${p.name}`}
+                            onClick={() =>
+                              updateGift(
+                                "photos",
+                                gift.photos.filter((_, index) => index !== i)
+                              )
+                            }
+                          >
+                            ×
+                          </button>
                         </div>
                       ))}
                     </div>
@@ -1471,18 +1813,24 @@ function App() {
                   {gift.type === "Question game" && (
                     <>
                       <label htmlFor="quiz-question">QUESTION FOR THEM</label>
-                      <input id="quiz-question" value={gift.question} onChange={(e) => updateGift("question", e.target.value)} />
+                      <input
+                        id="quiz-question"
+                        value={gift.question}
+                        onChange={(e) => updateGift("question", e.target.value)}
+                      />
                     </>
                   )}
 
                   <div className="editor-actions">
-                    <button className="button button-outline" onClick={saveDraft}>Save draft ♡</button>
+                    <button className="button button-outline" onClick={saveDraft}>
+                      Save draft ♡
+                    </button>
                     <button className="button button-dark" onClick={createShareLink}>
                       {editingGiftId ? "Update existing gift ↗" : "Create share link ↗"}
                     </button>
                   </div>
 
-                  {notice && <p className="editor-notice">{notice}</p>}
+                  {notice && <p className="editor-notice" role="status">{notice}</p>}
 
                   <p className="editor-hint">
                     Drafts and favourites are saved on this device.
@@ -1499,35 +1847,99 @@ function App() {
                 <span>YOUR DESIGN ↗</span>
               </div>
 
+              <div className="studio-preview-tabs">
+                {[
+                  { id: "cover", label: "Cover" },
+                  { id: "letter", label: "Letter" },
+                  { id: "surprise", label: "Surprise" },
+                ].map((stage) => (
+                  <button
+                    type="button"
+                    key={stage.id}
+                    className={previewStage === stage.id ? "studio-preview-tab-active" : ""}
+                    onClick={() => setPreviewStage(stage.id)}
+                  >
+                    {stage.label}
+                  </button>
+                ))}
+              </div>
+
               <div
-                className={`preview-card ${gift.font}`}
+                className={`preview-card ${gift.font || "serif"} studio-preview-${previewStage}`}
                 style={{
                   "--preview-bg": gift.background,
-                  "--preview-text": getReadableTextColor(gift.background),
-                  color: getReadableTextColor(gift.background),
+                  "--preview-text": giftTextColor,
+                  "--gift-accent": gift.accent || currentPalette.accent,
+                  color: giftTextColor,
                 }}
               >
-                <span className="preview-star">✳</span>
-                <small>A LITTLE SOMETHING FOR</small>
-                <span className="preview-flower">
-                  {gift.type === "Party invitation" ? "🥂" : gift.type === "Photo memories" ? "📸" : gift.type === "Question game" ? "❔" : "✿"}
-                </span>
-                <h3>{gift.title || "Your gift title"}</h3>
-                <p className="preview-to">{gift.recipient || "Someone special"}</p>
-                <div className="preview-rule" />
-                <p className="preview-copy">{gift.message}</p>
-
-                {gift.photos.length > 0 && (
-                  <div className="preview-photos">
-                    {gift.photos.slice(0, 3).map((p, i) => <img src={p.data} alt={p.name} key={i} />)}
+                {previewStage === "cover" && (
+                  <div className="studio-preview-content" key="cover">
+                    <span className="preview-star">✳</span>
+                    <small>A LITTLE SOMETHING FOR</small>
+                    <span className="preview-flower">
+                      {gift.type === "Party invitation"
+                        ? "🥂"
+                        : gift.type === "Photo memories"
+                          ? "📸"
+                          : gift.type === "Question game"
+                            ? "❔"
+                            : "✿"}
+                    </span>
+                    <h3>{gift.title || "Your gift title"}</h3>
+                    <p className="preview-to">{gift.recipient || "Someone special"}</p>
+                    <div className="preview-rule" />
+                    <p className="preview-from">
+                      WITH LOVE, {gift.sender || "YOU"} ♡
+                    </p>
+                    <small className="preview-brand">LUNA STUDIO · MADE WITH LOVE</small>
                   </div>
                 )}
 
-                <p className="preview-from">WITH LOVE, {gift.sender || "YOU"} ♡</p>
-                <small className="preview-brand">LUNA STUDIO · MADE WITH LOVE</small>
+                {previewStage === "letter" && (
+                  <div className="studio-preview-content" key="letter">
+                    <span className="preview-star">✧</span>
+                    <small>A PERSONAL NOTE</small>
+                    <h3>{gift.title || "Your little letter"}</h3>
+                    <p className="preview-copy">
+                      {gift.message || "Your message will appear here..."}
+                    </p>
+
+                    {gift.photos?.length > 0 && (
+                      <div className="preview-photos">
+                        {gift.photos.slice(0, 3).map((p, i) => (
+                          <img src={p.data} alt={p.name} key={i} />
+                        ))}
+                      </div>
+                    )}
+
+                    <p className="preview-from">
+                      WITH LOVE, {gift.sender || "YOU"} ♡
+                    </p>
+                  </div>
+                )}
+
+                {previewStage === "surprise" && (
+                  <div className="studio-preview-content" key="surprise">
+                    <span className="preview-star">✳</span>
+                    <small>JUST ONE MORE THING...</small>
+                    <span className="preview-flower">🎀</span>
+                    <h3>{gift.surpriseMessage || "Your final surprise..."}</h3>
+                    <p className="preview-copy">
+                      A little extra message, just for {gift.recipient || "someone special"}.
+                    </p>
+                    <p className="preview-from">A LITTLE REMINDER ♡</p>
+                  </div>
+                )}
               </div>
 
-              <p className="preview-caption">A little digital keepsake, made by you.</p>
+              <p className="preview-caption">
+                {previewStage === "cover"
+                  ? "Your gift's first impression."
+                  : previewStage === "letter"
+                    ? "The message they'll open."
+                    : "The final little surprise."}
+              </p>
             </div>
           </div>
         </section>
