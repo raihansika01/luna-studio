@@ -254,6 +254,9 @@ function App() {
   const [audioEngine, setAudioEngine] = useState(null);
   const [audioNotice, setAudioNotice] = useState("");
 
+  // Controls when the recipient's YouTube player is displayed.
+  const [musicPlayerOpen, setMusicPlayerOpen] = useState(false);
+
   useEffect(() => {
     return () => {
       audioEngine?.stop();
@@ -311,6 +314,7 @@ function App() {
         setRecipientMode(true);
         setRevealed(false);
         setSurpriseRevealed(false);
+        setMusicPlayerOpen(false);
         setQuizAnswer("");
         setQuizSubmitted(false);
         setQuizNotice("");
@@ -768,6 +772,7 @@ function App() {
     setRecipientMode(false);
     setRevealed(false);
     setSurpriseRevealed(false);
+    setMusicPlayerOpen(false);
     setQuizAnswer("");
     setQuizSubmitted(false);
     setQuizNotice("");
@@ -829,6 +834,7 @@ function App() {
     setRecipientMode(false);
     setRevealed(false);
     setSurpriseRevealed(false);
+    setMusicPlayerOpen(false);
     setActiveTab("Discover");
     setNotice("You're editing this gift. Save your changes to update the original share link.");
 
@@ -943,7 +949,7 @@ function App() {
                 </div>
               )}
 
-              {/* Luna Studio soundtrack card */}
+              {/* Luna Studio — Compact recipient music card */}
               {gift.music?.videoId && (
                 <div className="recipient-music">
                   <div className="recipient-music-heading">
@@ -964,19 +970,41 @@ function App() {
                     </div>
                   </div>
 
-                  <div className="recipient-music-player">
-                    <iframe
-                      src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(
-                        gift.music.videoId
-                      )}?playsinline=1&rel=0`}
-                      title={gift.music.title || "Gift soundtrack"}
-                      width="100%"
-                      height="200"
-                      allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
-                      referrerPolicy="strict-origin-when-cross-origin"
-                      allowFullScreen
-                    />
-                  </div>
+                  {!musicPlayerOpen ? (
+                    <button
+                      type="button"
+                      className="recipient-music-compact"
+                      onClick={() => setMusicPlayerOpen(true)}
+                      aria-label="Open song player"
+                    >
+                      <img
+                        src={`https://img.youtube.com/vi/${encodeURIComponent(
+                          gift.music.videoId
+                        )}/hqdefault.jpg`}
+                        alt=""
+                      />
+
+                      <span className="recipient-music-play">▶</span>
+
+                      <span className="recipient-music-play-text">
+                        PLAY YOUR SONG
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="recipient-music-player">
+                      <iframe
+                        src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(
+                          gift.music.videoId
+                        )}?playsinline=1&rel=0`}
+                        title={gift.music.title || "Gift soundtrack"}
+                        width="100%"
+                        height="200"
+                        allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+                        referrerPolicy="strict-origin-when-cross-origin"
+                        allowFullScreen
+                      />
+                    </div>
+                  )}
 
                   <p className="recipient-music-footer">
                     A little melody, chosen just for you ♡

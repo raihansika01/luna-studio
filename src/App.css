@@ -3077,3 +3077,70 @@ button:disabled {
     height: 200px;
   }
 }
+
+/* LUNA STUDIO — COMPACT RECIPIENT MUSIC CARD */
+
+.recipient-music-compact {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 105px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: #211b1e;
+  color: white;
+  cursor: pointer;
+}
+
+.recipient-music-compact img {
+  display: block;
+  width: 100%;
+  height: 125px;
+  object-fit: cover;
+  opacity: 0.65;
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+
+.recipient-music-compact:hover img {
+  transform: scale(1.04);
+  opacity: 0.8;
+}
+
+.recipient-music-play {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding-left: 3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: #7b4057;
+  font-size: 18px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
+}
+
+.recipient-music-play-text {
+  position: absolute;
+  bottom: 10px;
+  left: 12px;
+  color: white;
+  font-size: 9px;
+  letter-spacing: 1.8px;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.7);
+}
+
+.recipient-music-compact:focus-visible {
+  outline: 3px solid var(--gift-accent, #a75e79);
+  outline-offset: 4px;
+}
+
+@media (max-width: 480px) {
+  .recipient-music-compact img {
+    height: 110px;
+  }
+}
