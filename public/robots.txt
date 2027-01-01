@@ -1,0 +1,5 @@
+
+User-agent: *
+Allow: /
+
+Sitemap: https://luna-studio-pink.vercel.app/sitemap.xml
